@@ -61,8 +61,11 @@ jobs:
           set -euo pipefail
           tgz=$(npm pack --silent | tail -1)
           [ -f "$tgz" ] || { echo "::error::npm pack made no tarball."; exit 1; }
-          tar -tzf "$tgz" | grep -q '^package/dist/cjs/index.cjs$' || { echo "::error::The tarball has no dist/cjs/index.cjs."; exit 1; }
-          tar -tzf "$tgz" | grep -q '^package/dist/esm/index.js$' || { echo "::error::The tarball has no dist/esm/index.js."; exit 1; }
+          # (listed once into a variable: grep -q on a pipe makes tar fail with SIGPIPE under pipefail)
+          files=$(tar -tzf "$tgz")
+          for f in package/dist/cjs/index.cjs package/dist/esm/index.js package/dist/esm/index.d.ts package/dist/cjs/index.d.cts; do
+            grep -qx "$f" <<<"$files" || { echo "::error::The tarball has no ${f#package/}."; exit 1; }
+          done
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
       # (a re-run after npm took it: the version is there already, and npm refuses it twice)
       - name: Publish to npm
