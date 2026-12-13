@@ -1,0 +1,58 @@
+{
+  "name": "ownsend",
+  "version": "0.1.0",
+  "description": "Official TypeScript/JavaScript SDK for Ownsend: transactional email on your own Cloudflare account. Resend-compatible.",
+  "keywords": [
+    "email",
+    "transactional",
+    "cloudflare",
+    "resend",
+    "ownsend",
+    "sdk"
+  ],
+  "homepage": "https://ownsend.dev/api/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ownsend-dev/ownsend-node.git"
+  },
+  "bugs": "https://github.com/ownsend-dev/ownsend-node/issues",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/cjs/index.cjs",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/esm/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.cts",
+        "default": "./dist/cjs/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "vitest run test/e2e.test.ts",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.6.0",
+    "vitest": "^3.2.0"
+  }
+}
