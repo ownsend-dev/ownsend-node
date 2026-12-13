@@ -38,6 +38,8 @@ if (error) throw new Error(`${error.name}: ${error.message}`);
 console.log(data.id);
 ```
 
+This version needs Ownsend 0.1.36 or later: that release renamed the response header `error.requestId` is read from, and the `ownsend` object of an email (`courier` before). On an older install both come back empty.
+
 Without arguments the client reads `OWNSEND_API_KEY` and `OWNSEND_BASE_URL`. The base URL may be given with or without `/api`.
 
 Calls return `{ data, error }` and never throw for an API answer, as Resend's SDK does. They throw only for a mistake in your code (no key, no base URL, an http base URL that is not localhost).
@@ -65,7 +67,7 @@ Both Resend's camelCase (`replyTo`, `scheduledAt`, `contentType`, `contentId`) a
 - No `react` rendering: send `html` and `text`, or a template.
 - One reply-to address; unknown fields are refused by the server rather than ignored.
 - Responses carry no `headers` field; a replayed send says `replayed: true` instead.
-- Webhooks are signed with `Courier-Signature`, not Svix: use `ownsend.webhooks.verify` (asynchronous), shown below.
+- Webhooks are signed with `Ownsend-Signature`, not Svix: use `ownsend.webhooks.verify` (asynchronous), shown below.
 - Only emails, batches and inbound: no domains, audiences, contacts or broadcasts endpoints.
 
 The API's [compatibility notes](https://ownsend.dev/api/#compat) list the rest.
@@ -92,7 +94,7 @@ await ownsend.emails.send({
 // A published template, by id or alias.
 await ownsend.emails.send({ to: "ann@example.org", template: { id: "order-confirmation", variables: { PRODUCT: "Desk lamp", PRICE: 49 } } });
 
-// Read one email, with per-recipient status in data.courier.recipients.
+// Read one email, with per-recipient status in data.ownsend.recipients.
 const { data: email } = await ownsend.emails.get("em_…");
 
 // Scheduled sends: ISO 8601, a Date, or words ("in 10 min", "tomorrow at 9am ET"), up to 30 days ahead.
@@ -159,7 +161,7 @@ The cursor moves past a message when the loop asks for the next one. A message w
 
 ## Webhooks
 
-Ownsend signs each delivery with `Courier-Signature`. Verify it against the raw body, before parsing:
+Ownsend signs each delivery with `Ownsend-Signature`. Verify it against the raw body, before parsing. (The header has this name since Ownsend 0.1.36; before, it was `Courier-Signature`.)
 
 ```ts
 // Express, with express.raw({ type: "application/json" }) on this route
@@ -167,7 +169,7 @@ app.post("/webhooks/ownsend", async (req, res) => {
   try {
     const event = await ownsend.webhooks.verify({
       payload: req.body,                       // Buffer or string: the raw body
-      signature: req.get("Courier-Signature"),
+      signature: req.get("Ownsend-Signature"),
       secret: process.env.OWNSEND_WEBHOOK_SECRET!, // whsec_…
     });
     if (event.type === "email.bounced") { /* event.data.recipient.address … */ }

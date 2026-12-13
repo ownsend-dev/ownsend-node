@@ -18,7 +18,7 @@ const fakeFetch: typeof fetch = async (input, init) => {
 };
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "X-Courier-Request-Id": "req_123", ...headers } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", "X-Ownsend-Request-Id": "req_123", ...headers } });
 
 const KEY = "os_test_0123abcd_" + "k".repeat(43);
 let os: Ownsend;
@@ -131,7 +131,7 @@ describe("emails", () => {
   });
 
   it("get, update and cancel hit their routes; ids are path-escaped", async () => {
-    answers.push(json(200, { object: "email", id: "em_1", courier: { recipients: [] } }), json(200, { object: "email", id: "em_1" }), json(200, { object: "email", id: "em_1" }), json(200, { object: "email", id: "em_1" }));
+    answers.push(json(200, { object: "email", id: "em_1", ownsend: { recipients: [] } }), json(200, { object: "email", id: "em_1" }), json(200, { object: "email", id: "em_1" }), json(200, { object: "email", id: "em_1" }));
     expect((await os.emails.get("em_1")).data?.id).toBe("em_1");
     await os.emails.update({ id: "em_1", scheduledAt: "in 2 hours" });
     await os.emails.update({ id: "em_1", scheduled_at: new Date("2026-12-20T10:00:00Z") });

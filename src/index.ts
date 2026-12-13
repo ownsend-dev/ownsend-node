@@ -5,7 +5,7 @@
  * Calls return `{ data, error }` as Resend's SDK does; they never throw for an API error.
  */
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Errors
@@ -46,7 +46,7 @@ export interface OwnsendError {
   name: ErrorName;
   /** For people. */
   message: string;
-  /** X-Courier-Request-Id of the response: quote it when reporting a problem. */
+  /** X-Ownsend-Request-Id of the response: quote it when reporting a problem. */
   requestId?: string;
   /** Seconds, from Retry-After (rate limits). */
   retryAfter?: number;
@@ -159,7 +159,7 @@ export interface Email {
   last_event: "sent" | "delivery_delayed" | "delivered" | "bounced" | "complained" | "failed" | "unknown" | "scheduled" | "canceled" | null | (string & {});
   scheduled_at: string | null;
   sandbox?: boolean;
-  courier: {
+  ownsend: {
     status: string;
     cf_message_id: string | null;
     rfc_message_id: string | null;
@@ -341,7 +341,7 @@ export class Ownsend {
     } catch (e) {
       return { data: null, error: { statusCode: null, name: ErrorNames.networkError, message: e instanceof Error ? e.message : String(e) } };
     }
-    const requestId = res.headers.get("X-Courier-Request-Id") ?? undefined;
+    const requestId = res.headers.get("X-Ownsend-Request-Id") ?? undefined;
     if (!res.ok) return { data: null, error: await decodeError(res, requestId), response: res };
     if (init.binary) {
       const bytes = new Uint8Array(await res.arrayBuffer());
@@ -552,7 +552,7 @@ export interface AlertEvent {
   created_at: string;
   text: string;
   content: string;
-  data: { id: string; kind: string; scope: string; state: string; opened_at: string; resolved_at: string | null; text: string; link: string; courier: string; [extra: string]: unknown };
+  data: { id: string; kind: string; scope: string; state: string; opened_at: string; resolved_at: string | null; text: string; link: string; ownsend: string; [extra: string]: unknown };
 }
 
 export type WebhookEvent = EmailEvent | InboundEvent | AlertEvent;
@@ -560,7 +560,7 @@ export type WebhookEvent = EmailEvent | InboundEvent | AlertEvent;
 export interface VerifyOptions {
   /** The raw request body, exactly as received (before JSON parsing). */
   payload: string | Uint8Array;
-  /** The Courier-Signature header. */
+  /** The Ownsend-Signature header. */
   signature: string | null | undefined;
   /** The whsec_… secret, or several (e.g. during a rotation): any may match. */
   secret: string | string[];
@@ -591,28 +591,28 @@ function sameHex(a: string, b: string): boolean {
 
 export class Webhooks {
   /**
-   * Checks Courier-Signature (t=<unix>,v1=<hex>[,v1=<hex>]: HMAC-SHA256 of "<t>.<raw body>") and returns the parsed
+   * Checks Ownsend-Signature (t=<unix>,v1=<hex>[,v1=<hex>]: HMAC-SHA256 of "<t>.<raw body>") and returns the parsed
    * event. Throws WebhookVerificationError when the signature is missing, malformed, too old or does not match.
    */
   async verify<E extends WebhookEvent = WebhookEvent>(o: VerifyOptions): Promise<E> {
-    if (!o.signature) throw new WebhookVerificationError("Missing Courier-Signature header.");
+    if (!o.signature) throw new WebhookVerificationError("Missing Ownsend-Signature header.");
     let t: string | undefined;
     const sigs: string[] = [];
     for (const part of o.signature.split(",")) {
       const i = part.indexOf("=");
-      if (i <= 0) throw new WebhookVerificationError("Malformed Courier-Signature header.");
+      if (i <= 0) throw new WebhookVerificationError("Malformed Ownsend-Signature header.");
       const k = part.slice(0, i).trim(); const v = part.slice(i + 1).trim();
-      if (k === "t") { if (t !== undefined) throw new WebhookVerificationError("Malformed Courier-Signature header."); t = v; }
+      if (k === "t") { if (t !== undefined) throw new WebhookVerificationError("Malformed Ownsend-Signature header."); t = v; }
       else if (k === "v1") sigs.push(v.toLowerCase());
     }
-    if (t === undefined || !/^\d{1,12}$/.test(t)) throw new WebhookVerificationError("Courier-Signature has no valid timestamp.");
-    if (sigs.length === 0) throw new WebhookVerificationError("Courier-Signature has no v1 signature.");
+    if (t === undefined || !/^\d{1,12}$/.test(t)) throw new WebhookVerificationError("Ownsend-Signature has no valid timestamp.");
+    if (sigs.length === 0) throw new WebhookVerificationError("Ownsend-Signature has no v1 signature.");
     const tolerance = o.tolerance ?? 300;
     const now = o.now ?? Math.floor(Date.now() / 1000);
     // A NaN or infinite value would make the freshness check pass for any timestamp.
     if (!Number.isFinite(tolerance) || tolerance < 0) throw new WebhookVerificationError("tolerance must be a finite number of seconds, 0 or more.");
     if (!Number.isFinite(now)) throw new WebhookVerificationError("now must be a finite Unix time in seconds.");
-    if (Math.abs(now - Number(t)) > tolerance) throw new WebhookVerificationError("Courier-Signature timestamp is outside the tolerance.");
+    if (Math.abs(now - Number(t)) > tolerance) throw new WebhookVerificationError("Ownsend-Signature timestamp is outside the tolerance.");
     const body = typeof o.payload === "string" ? te.encode(o.payload) : o.payload;
     const head = te.encode(`${t}.`);
     const signed = new Uint8Array(head.length + body.length);
@@ -624,7 +624,7 @@ export class Webhooks {
       const expected = await hmacHex(s, signed);
       for (const v of sigs) if (sameHex(v, expected)) ok = true;
     }
-    if (!ok) throw new WebhookVerificationError("Courier-Signature does not match the payload.");
+    if (!ok) throw new WebhookVerificationError("Ownsend-Signature does not match the payload.");
     const text = typeof o.payload === "string" ? o.payload : new TextDecoder().decode(o.payload);
     try { return JSON.parse(text) as E; } catch { throw new WebhookVerificationError("The payload is not JSON."); }
   }
