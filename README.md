@@ -187,3 +187,7 @@ In a Worker or any fetch-style handler, pass `await request.text()` as the paylo
 ## License
 
 MIT
+
+## Releasing (maintainers)
+
+Bump `version` in package.json and `VERSION` in src/index.ts, commit, then push a tag `v<version>`. The release workflow runs the tests, publishes to npm through trusted publishing (no token in the repository) and makes a GitHub release. Never `npm publish` by hand.

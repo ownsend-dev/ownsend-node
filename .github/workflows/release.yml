@@ -1,0 +1,85 @@
+# A release: push a tag v<version> matching package.json's version. The tests run first (test.yml), then the package
+# is packed, published to npmjs.com and a GitHub release is made with the tarball.
+#
+# npm: trusted publishing (OIDC), so no npm token lives in this repository. The trusted publisher is set on npmjs.com:
+# package `ownsend` → Settings → Trusted Publisher → GitHub Actions, organization ownsend-dev, repository ownsend-node,
+# workflow release.yml.
+#
+# A pre-release (0.2.0-beta.1) goes under `next` once a stable version exists, under `latest` before.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  publish:
+    needs: test
+    # npm trusted publishing (OIDC) only accepts GitHub-hosted runners.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write   # the GitHub release
+      id-token: write   # npm trusted publishing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@11
+      - name: The tag is the package's version
+        id: v
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          [ "$GITHUB_REF" = "refs/tags/v$version" ] || { echo "::error::The tag is ${GITHUB_REF#refs/tags/}, package.json says $version."; exit 1; }
+          src=$(node -e "const s=require('fs').readFileSync('src/index.ts','utf8'); console.log((s.match(/export const VERSION = \"([^\"]+)\"/)||[])[1]||'')")
+          [ "$src" = "$version" ] || { echo "::error::src/index.ts VERSION is $src, package.json says $version."; exit 1; }
+          # A failure to ask the registry is a failed step, not "nothing there".
+          if versions=$(npm view ownsend versions --json 2>err.txt); then :; elif grep -q E404 err.txt; then versions='[]'; else cat err.txt; exit 1; fi
+          tag=latest
+          if [[ "$version" == *-* ]] && node -e "process.exit([].concat(JSON.parse(process.argv[1])).some((x) => !String(x).includes('-')) ? 0 : 1)" "$versions"; then
+            tag=next
+          fi
+          published=$(node -e "console.log([].concat(JSON.parse(process.argv[1])).includes(process.argv[2]) ? 'yes' : '')" "$versions" "$version")
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "pre=$([[ "$version" == *-* ]] && echo yes || true)"
+            echo "published=$published"
+          } >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm run build
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          tgz=$(npm pack --silent | tail -1)
+          [ -f "$tgz" ] || { echo "::error::npm pack made no tarball."; exit 1; }
+          tar -tzf "$tgz" | grep -q '^package/dist/cjs/index.cjs$' || { echo "::error::The tarball has no dist/cjs/index.cjs."; exit 1; }
+          tar -tzf "$tgz" | grep -q '^package/dist/esm/index.js$' || { echo "::error::The tarball has no dist/esm/index.js."; exit 1; }
+          echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
+      # (a re-run after npm took it: the version is there already, and npm refuses it twice)
+      - name: Publish to npm
+        if: steps.v.outputs.published != 'yes'
+        run: npm publish "${{ steps.pack.outputs.tgz }}" --access public --provenance --tag "${{ steps.v.outputs.tag }}"
+      - name: Already on npm
+        if: steps.v.outputs.published == 'yes'
+        run: echo "::notice title=Already on npm::ownsend@${{ steps.v.outputs.version }} is published already; the GitHub release step runs."
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
+            gh release upload "v${{ steps.v.outputs.version }}" "${{ steps.pack.outputs.tgz }}" --clobber
+            exit 0
+          fi
+          gh release create "v${{ steps.v.outputs.version }}" --verify-tag ${{ steps.v.outputs.pre && '--prerelease' || '' }} \
+            --title "ownsend ${{ steps.v.outputs.version }}" \
+            --notes "npm: \`npm i ownsend@${{ steps.v.outputs.version }}\` (dist-tag ${{ steps.v.outputs.tag }})." \
+            "${{ steps.pack.outputs.tgz }}"

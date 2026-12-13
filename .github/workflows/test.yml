@@ -1,5 +1,9 @@
 name: test
-on: [push, pull_request]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -15,3 +19,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: The built package loads (ESM and CommonJS)
+        run: |
+          node --input-type=module -e 'import { Ownsend, VERSION } from "./dist/esm/index.js"; if (typeof Ownsend !== "function") process.exit(1); console.log("esm", VERSION)'
+          node -e 'const { Ownsend, VERSION } = require("./dist/cjs/index.cjs"); if (typeof Ownsend !== "function") process.exit(1); console.log("cjs", VERSION)'
