@@ -38,7 +38,7 @@ if (error) throw new Error(`${error.name}: ${error.message}`);
 console.log(data.id);
 ```
 
-This version needs Ownsend 0.1.36 or later: that release renamed the response header `error.requestId` is read from, and the `ownsend` object of an email (`courier` before). On an older install both come back empty.
+This version needs Ownsend 0.1.36 or later: on an older install `error.requestId` and the `ownsend` object of an email both come back empty.
 
 Without arguments the client reads `OWNSEND_API_KEY` and `OWNSEND_BASE_URL`. The base URL may be given with or without `/api`.
 
@@ -161,7 +161,7 @@ The cursor moves past a message when the loop asks for the next one. A message w
 
 ## Webhooks
 
-Ownsend signs each delivery with `Ownsend-Signature`. Verify it against the raw body, before parsing. (The header has this name since Ownsend 0.1.36; before, it was `Courier-Signature`.)
+Ownsend signs each delivery with `Ownsend-Signature`. Verify it against the raw body, before parsing.
 
 ```ts
 // Express, with express.raw({ type: "application/json" }) on this route
