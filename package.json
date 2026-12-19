@@ -1,6 +1,6 @@
 {
   "name": "ownsend",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Official TypeScript/JavaScript SDK for Ownsend: transactional email on your own Cloudflare account. Resend-compatible.",
   "keywords": [
     "email",

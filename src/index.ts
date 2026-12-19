@@ -5,7 +5,7 @@
  * Calls return `{ data, error }` as Resend's SDK does; they never throw for an API error.
  */
 
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Errors
